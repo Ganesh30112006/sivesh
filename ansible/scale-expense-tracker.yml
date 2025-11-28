@@ -1,0 +1,87 @@
+---
+- name: Scale Expense Tracker Application
+  hosts: localhost
+  connection: local
+  gather_facts: no
+  
+  vars:
+    namespace: expense-tracker
+    mysql_replicas: 1
+    backend_replicas: 2
+    frontend_replicas: 2
+  
+  tasks:
+    - name: Display scaling information
+      debug:
+        msg:
+          - "Scaling Expense Tracker in namespace: {{ namespace }}"
+          - "MySQL replicas: {{ mysql_replicas }}"
+          - "Backend replicas: {{ backend_replicas }}"
+          - "Frontend replicas: {{ frontend_replicas }}"
+    
+    - name: Scale MySQL deployment
+      kubernetes.core.k8s_scale:
+        api_version: apps/v1
+        kind: Deployment
+        name: mysql
+        namespace: "{{ namespace }}"
+        replicas: "{{ mysql_replicas }}"
+    
+    - name: Scale Backend deployment
+      kubernetes.core.k8s_scale:
+        api_version: apps/v1
+        kind: Deployment
+        name: backend
+        namespace: "{{ namespace }}"
+        replicas: "{{ backend_replicas }}"
+    
+    - name: Scale Frontend deployment
+      kubernetes.core.k8s_scale:
+        api_version: apps/v1
+        kind: Deployment
+        name: frontend
+        namespace: "{{ namespace }}"
+        replicas: "{{ frontend_replicas }}"
+    
+    - name: Wait for pods to be ready
+      command: kubectl wait --for=condition=ready pod -l app={{ item }} -n {{ namespace }} --timeout=180s
+      register: pod_ready
+      failed_when: false
+      changed_when: false
+      loop:
+        - mysql
+        - backend
+        - frontend
+      when: 
+        - (item == 'mysql' and mysql_replicas|int > 0) or
+          (item == 'backend' and backend_replicas|int > 0) or
+          (item == 'frontend' and frontend_replicas|int > 0)
+    
+    - name: Get deployment status
+      command: kubectl get deployments -n {{ namespace }}
+      register: deployment_status
+      changed_when: false
+    
+    - name: Display deployment status
+      debug:
+        var: deployment_status.stdout_lines
+    
+    - name: Get pod status
+      command: kubectl get pods -n {{ namespace }}
+      register: pod_status
+      changed_when: false
+    
+    - name: Display pod status
+      debug:
+        var: pod_status.stdout_lines
+    
+    - name: Display completion message
+      debug:
+        msg:
+          - "=========================================="
+          - "Scaling Complete!"
+          - "=========================================="
+          - "MySQL: {{ mysql_replicas }} replica(s)"
+          - "Backend: {{ backend_replicas }} replica(s)"
+          - "Frontend: {{ frontend_replicas }} replica(s)"
+          - "=========================================="

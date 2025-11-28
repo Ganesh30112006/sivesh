@@ -1,0 +1,79 @@
+---
+- name: Restart Expense Tracker Application
+  hosts: localhost
+  connection: local
+  gather_facts: no
+  
+  vars:
+    namespace: expense-tracker
+    restart_mysql: true
+    restart_backend: true
+    restart_frontend: true
+  
+  tasks:
+    - name: Display restart information
+      debug:
+        msg:
+          - "Restarting Expense Tracker in namespace: {{ namespace }}"
+          - "MySQL: {{ restart_mysql }}"
+          - "Backend: {{ restart_backend }}"
+          - "Frontend: {{ restart_frontend }}"
+    
+    - name: Restart MySQL deployment
+      command: kubectl rollout restart deployment mysql -n {{ namespace }}
+      when: restart_mysql | bool
+      register: mysql_restart
+    
+    - name: Restart Backend deployment
+      command: kubectl rollout restart deployment backend -n {{ namespace }}
+      when: restart_backend | bool
+      register: backend_restart
+    
+    - name: Restart Frontend deployment
+      command: kubectl rollout restart deployment frontend -n {{ namespace }}
+      when: restart_frontend | bool
+      register: frontend_restart
+    
+    - name: Wait for MySQL rollout
+      command: kubectl rollout status deployment mysql -n {{ namespace }} --timeout=300s
+      when: restart_mysql | bool
+      register: mysql_status
+    
+    - name: Wait for Backend rollout
+      command: kubectl rollout status deployment backend -n {{ namespace }} --timeout=300s
+      when: restart_backend | bool
+      register: backend_status
+    
+    - name: Wait for Frontend rollout
+      command: kubectl rollout status deployment frontend -n {{ namespace }} --timeout=300s
+      when: restart_frontend | bool
+      register: frontend_status
+    
+    - name: Get deployment status
+      command: kubectl get deployments -n {{ namespace }}
+      register: deployment_status
+      changed_when: false
+    
+    - name: Display deployment status
+      debug:
+        var: deployment_status.stdout_lines
+    
+    - name: Get pod status
+      command: kubectl get pods -n {{ namespace }}
+      register: pod_status
+      changed_when: false
+    
+    - name: Display pod status
+      debug:
+        var: pod_status.stdout_lines
+    
+    - name: Display completion message
+      debug:
+        msg:
+          - "=========================================="
+          - "Restart Complete!"
+          - "=========================================="
+          - "All selected components have been restarted"
+          - "Frontend: http://localhost:30081"
+          - "Backend: http://localhost:30082/expense-tracker-api"
+          - "=========================================="

@@ -1,0 +1,46 @@
+---
+- name: Undeploy Expense Tracker Application from Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: no
+  
+  vars:
+    namespace: expense-tracker
+  
+  tasks:
+    - name: Display undeploy information
+      debug:
+        msg: "Removing Expense Tracker from Kubernetes namespace: {{ namespace }}"
+    
+    - name: Check if namespace exists
+      command: kubectl get namespace {{ namespace }}
+      register: namespace_check
+      failed_when: false
+      changed_when: false
+    
+    - name: Delete namespace and all resources
+      kubernetes.core.k8s:
+        state: absent
+        api_version: v1
+        kind: Namespace
+        name: "{{ namespace }}"
+      when: namespace_check.rc == 0
+    
+    - name: Wait for namespace deletion
+      command: kubectl get namespace {{ namespace }}
+      register: namespace_deleted
+      failed_when: false
+      changed_when: false
+      retries: 30
+      delay: 2
+      until: namespace_deleted.rc != 0
+      when: namespace_check.rc == 0
+    
+    - name: Display completion message
+      debug:
+        msg:
+          - "========================================"
+          - "Undeployment Complete!"
+          - "========================================"
+          - "All resources in namespace {{ namespace }} have been removed"
+          - "========================================"
